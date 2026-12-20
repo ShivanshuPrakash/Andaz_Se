@@ -1,233 +1,432 @@
-# Andaaz Se
+<div align="center">
 
-**Preserve the recipe. Understand the process. Cook with confidence.**
+# 🍛 Andaaz Se — The Family Recipe Archive
 
-Andaaz Se converts traditional Indian home-cooking videos (Hindi, Hinglish, and English) into structured, evidence-backed visual recipe books — preserving informal cook wisdom (*"thoda sa namak"*, *"tel alag hone tak"*) without inventing measurements — and includes a live camera-guided cooking assistant.
+**Turn a home-cooking video into a recipe a first-timer can actually follow, with the evidence attached.**
+
+*Built for the WeMakeDevs × AWS Winter Hacks — "Andaaz Se" challenge*
+
+[![AWS](https://img.shields.io/badge/AWS-S3%20%7C%20Lambda%20%7C%20DynamoDB-orange)](#-aws-architecture)
+[![Frontend](https://img.shields.io/badge/Frontend-React%20%2B%20Vite%20%2B%20TypeScript-blue)](#-tech-stack)
+[![Backend](https://img.shields.io/badge/Backend-FastAPI%20on%20Lambda-green)](#-tech-stack)
+[![AI](https://img.shields.io/badge/AI-Google%20Gemini-purple)](#-how-the-ai-pipeline-works)
+
+**🎥 Demo video:** `PASTE_YOUR_YOUTUBE_LINK_HERE`
+
+</div>
 
 ---
 
-## Architecture
+## 📌 The Problem
+
+Home cooks teach in phrases, not measurements:
+
+> *"Thoda sa namak."* · *"Tel alag hone tak bhoon lo."* · *"Jab smell change ho jaye."*
+
+A beginner can't follow that. And AI recipe tools make it worse: they turn vague words into **confident, invented grams and teaspoons**. The hard part of the challenge is **lining up what the cook says with what the cook does**, especially when "thoda sa" comes with a hand gesture the microphone cannot capture.
+
+## 💡 Our Idea
+
+Andaaz Se turns a cooking video into a **visual recipe book** and refuses to invent facts. Every ingredient and step carries a label that says where the information came from:
+
+| Label | Meaning |
+|---|---|
+| 🗣️ **Said by cook** | The cook said it in the video |
+| 👁️ **Seen in video** | Visible in a real frame extracted from the video |
+| 🤖 **AI suggestion** | A beginner-friendly estimate, always kept separate and clearly labeled |
+| ❓ **Uncertain / not measurable** | The video doesn't support a number, so we say so |
+
+Steps link to **real timestamps and real extracted frames**, so a beginner can see what "light brown onions" actually looked like in the original video.
+
+---
+
+## ✨ Features
+
+| Feature | Status |
+|---|---|
+| Upload a cooking video (MP4, MOV, WebM, MKV, M4V, AVI) with progress bar | ✅ Working |
+| Private S3 upload with presigned URLs | ✅ Working, deployed on AWS |
+| FFmpeg frame and audio extraction in an S3-triggered Lambda | ✅ Working, deployed on AWS |
+| Two-pass Gemini analysis: evidence first, beginner explanation second | ✅ Working |
+| Provenance labels (said / seen / AI suggestion / uncertain) | ✅ Working |
+| Spoken ingredient → timestamp → targeted frame → confirmed source frame | ✅ Working (when the action is visible) |
+| Honest "not precisely measured" for vague amounts, plus separate AI estimate | ✅ Working |
+| Deterministic serving scaling (only exact numeric amounts) | ✅ Working, unit-tested |
+| Recipe library, status polling, retry and delete | ✅ Working |
+| Live Cooking Assistant: camera snapshot, stage feedback, safety note | ✅ Implemented, snapshot-based |
+| English browser voice and Hindi server voice | ✅ Implemented |
+| Amazon Transcribe for timestamped transcripts | 🟡 Integrated and unit-tested, **disabled in the deployed run** (account access) |
+| Video link (YouTube) input | 🔜 Roadmap |
+| Continuous live video guidance | 🔜 Roadmap (today: a snapshot every 20 seconds) |
+| Spoon-and-heap quantity measurement | 🔜 Roadmap |
+| AI-generated reference images | 🔜 Roadmap |
+| Authentication and user accounts | 🔜 Roadmap |
+
+---
+
+## 🖼️ Screenshots
+
+> Replace each `docs/images/...` path with your real screenshot, and add a one-line caption.
+
+| | |
+|---|---|
+| ![Landing page](docs/images/01-landing.png)<br/>**Landing page**: `ADD_CAPTION` | ![Upload page](docs/images/02-upload.png)<br/>**Upload**: `ADD_CAPTION` |
+| ![Processing](docs/images/03-processing.png)<br/>**Processing status**: `ADD_CAPTION` | ![Recipe book](docs/images/04-recipe-book.png)<br/>**Recipe book with provenance labels**: `ADD_CAPTION` |
+| ![Source frame](docs/images/05-frame.png)<br/>**Real source frame for a step**: `ADD_CAPTION` | ![Cooking assistant](docs/images/06-cooking-assistant.png)<br/>**Live Cooking Assistant**: `ADD_CAPTION` |
+| ![S3](docs/images/07-aws-s3.png)<br/>**AWS S3 bucket**: `ADD_CAPTION` | ![DynamoDB](docs/images/08-aws-dynamodb.png)<br/>**AWS DynamoDB table**: `ADD_CAPTION` |
+
+---
+
+## 🏗️ System Architecture
 
 ```mermaid
 flowchart LR
-    Browser["React + Vite Frontend\n(Tailwind + Lucide)"]
-    APILambda["FastAPI HTTP API\n(Local uvicorn / AWS Lambda Function URL)"]
-    S3[("Amazon S3\n(Private: uploads/, frames/, recipes/)")]
-    DDB[("Amazon DynamoDB\n(Metadata, Status, Idempotency)")]
-    ProcLambda["Video Processor Lambda\n(Container Image + FFmpeg)"]
-    Gemini["Google Gemini API\n(Pass 1, Pass 2, Live Visual Check)"]
+    U["👤 User<br/>React + Vite app"]
 
-    Browser -- "1. POST /api/upload/presign" --> APILambda
-    APILambda -- "2. Presigned PUT URL" --> Browser
-    Browser -- "3. Direct video PUT" --> S3
-    Browser -- "4. POST /api/recipes & poll /status" --> APILambda
-    APILambda -- "Read/Write status & metadata" --> DDB
-    S3 -- "5. ObjectCreated (uploads/)" --> ProcLambda
-    ProcLambda -- "Conditional claim & status" --> DDB
-    ProcLambda -- "6. FFmpeg frames + audio" --> S3
-    ProcLambda -- "7. Pass 1 Evidence + Pass 2 Explanation" --> Gemini
-    ProcLambda -- "8. Save recipe.json" --> S3
-    APILambda -- "Short-lived presigned GET URLs" --> S3
-    Browser -- "9. Live camera snapshot /api/cooking/check" --> APILambda
-    APILambda -- "Visual stage comparison" --> Gemini
+    subgraph AWS["☁️ AWS (ap-south-1)"]
+        API["⚡ API Lambda<br/>FastAPI + Mangum<br/>Function URL"]
+        S3[("🪣 Private S3 bucket<br/>uploads/ frames/ recipes/")]
+        PROC["⚡ Processor Lambda<br/>container image<br/>FFmpeg + pipeline"]
+        DDB[("🗄️ DynamoDB<br/>recipes + status")]
+    end
+
+    G["🧠 Google Gemini API"]
+
+    U -->|"1. POST /api/upload/presign"| API
+    API -->|"presigned PUT URL"| U
+    U -->|"2. PUT video bytes"| S3
+    U -->|"3. POST /api/recipes"| API
+    API -->|"queued record"| DDB
+    S3 -->|"4. ObjectCreated event"| PROC
+    PROC -->|"download video"| S3
+    PROC -->|"frames + audio"| G
+    G -->|"evidence + explanation JSON"| PROC
+    PROC -->|"frames + recipe.json"| S3
+    PROC -->|"status updates"| DDB
+    U -->|"5. poll status, read recipe"| API
+    API -->|"read"| DDB
+    API -->|"presigned GET URLs"| U
+    U -->|"6. camera snapshot"| API
+    API -->|"live visual check"| G
 ```
-
-> **Local Development Mode:** When `STORAGE_BACKEND=local` and `REPOSITORY_BACKEND=local` (the defaults in `.env.example`), the FastAPI app stores videos, extracted frames, and recipe JSON under `backend/data/` and tracks metadata in a thread-safe local JSON file — so the full app works immediately with just a `GEMINI_API_KEY` and FFmpeg.
 
 ---
 
-## Project Structure
+## 🔄 Workflow 1: Video → Recipe Book
 
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant FE as React frontend
+    participant API as API Lambda (FastAPI)
+    participant S3 as Amazon S3
+    participant DDB as DynamoDB
+    participant P as Processor Lambda
+    participant G as Gemini
+
+    User->>FE: Choose video, name, language, servings
+    FE->>API: POST /api/upload/presign
+    API-->>FE: Presigned PUT URL + object key
+    FE->>S3: PUT video (real upload progress)
+    FE->>API: POST /api/recipes (object key)
+    API->>DDB: Save recipe as "queued"
+    API-->>FE: 202 Accepted
+    S3-)P: ObjectCreated event (uploads/)
+    P->>DDB: Conditional claim (idempotent)
+    P->>S3: Download video
+    P->>P: ffprobe, extract frames and mono audio
+    P->>S3: Save frames/
+    P->>G: Pass 1 evidence (frames + audio)
+    G-->>P: Ingredients, steps, timestamps, cues
+    P->>G: Targeted frames around each ingredient action
+    G-->>P: Action confirmed? best frame? quantity or "not measurable"
+    P->>G: Pass 2 beginner explanation
+    G-->>P: Tips, expected stage, mistakes, recovery
+    P->>S3: Save recipe.json
+    P->>DDB: Status "ready"
+    loop Poll every few seconds
+        FE->>API: GET /api/recipes/{id}/status
+    end
+    FE->>API: GET /api/recipes/{id}
+    API-->>FE: Recipe + presigned frame URLs
 ```
-d:\Andaz_Sa\
-├── backend\
-│   ├── app\
-│   │   ├── main.py                      # FastAPI routes, rate limit, CORS, local media/upload endpoints
-│   │   ├── config.py                    # Pydantic Settings (local vs AWS mode, Gemini models)
-│   │   ├── schemas.py                   # Strict Pydantic models (provenance, recipes, live checks)
-│   │   ├── sample_data.py               # Clearly labeled sample Dal Tadka recipe
-│   │   ├── lambdas\
-│   │   │   ├── api_handler.py           # Mangum Lambda handler for FastAPI Function URL
-│   │   │   └── processor_handler.py     # S3-triggered idempotent video processor Lambda
-│   │   └── services\
-│   │       ├── storage.py               # LocalStorageAdapter & S3StorageAdapter
-│   │       ├── repository.py            # LocalJsonRepository & DynamoDBRepository
-│   │       ├── video_processor.py       # FFmpeg probe, frame sampling, audio extraction
-│   │       ├── gemini_service.py        # Central Gemini client + JSON schema validation + retry
-│   │       ├── pipeline.py              # End-to-end Pass 1 + Pass 2 merge & storage pipeline
-│   │       ├── cooking_assistant.py     # Deterministic scaler, state machine, recovery guide
-│   │       └── prompts\                 # Separate prompt modules for Pass 1, Pass 2, Live Check
-│   ├── tests\                           # 20 unit & integration tests (incl. real FFmpeg test)
+
+## 🔎 Workflow 2: Spoken Ingredient → Timestamp → Frame → Provenance
+
+```mermaid
+flowchart TD
+    A["🎞️ Sampled frames + 🎧 audio"] --> B["Gemini Pass 1<br/>exact spoken phrase + timestamp"]
+    B --> C{"Ingredient action<br/>has a timestamp?"}
+    C -->|"yes"| D["FFmpeg extracts frames<br/>at t-1s, t, t+1s"]
+    C -->|"no"| U["Label: uncertain"]
+    D --> E["Gemini targeted vision<br/>is the ingredient really being added?"]
+    E --> F{"Action visible?"}
+    F -->|"yes"| G["Attach confirmed source frame<br/>Label: seen in video"]
+    F -->|"no"| U
+    G --> H{"Spoon or bowl supports<br/>a quantity?"}
+    H -->|"yes"| I["Visual estimate or range"]
+    H -->|"no"| J["Quantity: not measurable"]
+    B --> K["Said by cook<br/>original wording kept as-is"]
+    I --> L["Pass 2 adds separate<br/>AI suggestion, never overwrites"]
+    J --> L
+    K --> L
+    U --> L
+    L --> M["📖 Recipe book<br/>every line has a provenance label"]
+```
+
+## 📷 Workflow 3: Live Cooking Assistant
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Cook
+    participant FE as Cooking Assistant page
+    participant API as API Lambda
+    participant G as Gemini
+
+    Cook->>FE: Start camera (getUserMedia)
+    loop Immediately, then every 20 seconds
+        FE->>FE: Capture compressed JPEG snapshot
+        FE->>API: POST /api/cooking/check (snapshot + step)
+        API->>G: Snapshot + step cues + reference frame
+        G-->>API: Visibility, stage, observations, action, safety note
+        API->>API: Deterministic state machine
+        API-->>FE: Feedback JSON
+        FE-->>Cook: Action and safety note (optional voice)
+    end
+    Note over FE,API: One positive "ready" check never advances.<br/>Two reliable checks only suggest it.<br/>The cook presses Next.
+    Cook->>FE: Describe a problem
+    FE->>API: POST /api/cooking/feedback
+    API-->>FE: Recovery guidance (Gemini, rule-based fallback)
+```
+
+---
+
+## ☁️ AWS Architecture
+
+| AWS service | What it does in Andaaz Se |
+|---|---|
+| **Amazon S3** | Private bucket for uploaded videos (`uploads/`), extracted frames (`frames/`) and recipe JSON (`recipes/`). Block Public Access is on. Browsers upload with short-lived presigned PUT URLs and read with presigned GET URLs. |
+| **AWS Lambda: API** | The FastAPI backend wrapped with Mangum. Handles presigning, recipe jobs, status polling, retries and live cooking checks. |
+| **Lambda Function URL** | The public HTTPS endpoint for the API Lambda. CORS is handled by the FastAPI app. |
+| **AWS Lambda: Processor (container image)** | Triggered by S3 `ObjectCreated` events. Runs FFmpeg and the Gemini passes, then writes frames and `recipe.json` to S3. |
+| **Amazon DynamoDB** | Recipe metadata and processing status, with a conditional write so each upload is processed once. |
+| **Amazon ECR** | Stores the processor container image. |
+| **AWS SAM / CloudFormation** | One template (`infra/template.yaml`) deploys the whole stack. |
+| **Amazon Transcribe** | Integrated behind `USE_TRANSCRIBE` and unit-tested with mocks, but **not active in the deployed run** because the account did not have access yet. When off, Gemini listens to the audio directly. |
+
+See [`docs/AWS_ARCHITECTURE.md`](docs/AWS_ARCHITECTURE.md) for more detail.
+
+---
+
+## 🧠 How the AI Pipeline Works
+
+1. **Pass 1: Evidence.** Gemini sees sampled frames and the extracted audio. It returns only facts the video supports: spoken phrases (Hindi/Hinglish preserved), ingredients, steps, timestamps and visual cues. It is **not** allowed to add suggestions.
+2. **Targeted ingredient-action check.** For each ingredient, FFmpeg pulls frames around its timestamp. Gemini confirms whether the action is really visible and picks the clearest frame. If a quantity can't be supported by what's visible, it says **not measurable**.
+3. **Pass 2: Beginner layer.** Gemini adds plain-language instructions, what the step should look like, tips, common mistakes and recovery advice, **as a separate layer** that never edits Pass 1.
+4. **Validation.** Every response is parsed against Pydantic schemas. Any Pass 1 "AI suggestion" is downgraded to "uncertain".
+
+---
+
+## 🛠️ Tech Stack
+
+**Frontend (`frontend/`)**
+
+| Technology | Version | Why |
+|---|---|---|
+| React | 18 | UI |
+| Vite | 6 | Dev server and bundler |
+| TypeScript | 5.7 | Type safety |
+| React Router | 6 | Client-side routing |
+| Tailwind CSS | 3.4 | Styling |
+| lucide-react | 0.468 | Icons |
+
+**Backend (`backend/`)**
+
+| Technology | Why |
+|---|---|
+| Python 3.12 + FastAPI | REST API |
+| Pydantic v2 | Schema validation for all AI output |
+| Mangum | Runs FastAPI on AWS Lambda |
+| boto3 | S3, DynamoDB, Transcribe |
+| google-genai | Gemini client |
+| FFmpeg / ffprobe | Frame and audio extraction |
+| pytest | 26 backend tests |
+
+**External services:** Google Gemini API.
+
+---
+
+## 🔌 API Reference
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/health` | Backend mode and status |
+| POST | `/api/upload/presign` | Validate file, return upload URL |
+| PUT | `/api/upload/local/{key}` | Local-mode upload |
+| GET | `/api/media/{key}` | Local-mode media serving |
+| POST | `/api/recipes` | Create a recipe job (202) |
+| GET | `/api/recipes` | List recipes |
+| GET | `/api/recipes/{id}` | Get one recipe |
+| GET | `/api/recipes/{id}/status` | Poll processing status |
+| POST | `/api/recipes/{id}/retry` | Retry processing |
+| DELETE | `/api/recipes/{id}` | Delete a recipe |
+| POST | `/api/cooking/check` | Live camera snapshot analysis |
+| POST | `/api/cooking/feedback` | Recovery guidance |
+| POST | `/api/cooking/speak` | Hindi voice output |
+
+Recipe status moves through: `queued` → `processing_video` → `extracting_steps` → `generating_recipe` → `ready` or `failed`.
+
+---
+
+## 📁 Project Structure
+
+```text
+Andaz_Se/
+├── backend/
+│   ├── app/
+│   │   ├── main.py                  # FastAPI routes
+│   │   ├── config.py                # Settings from environment variables
+│   │   ├── schemas.py               # Pydantic models (recipes, evidence, provenance)
+│   │   ├── sample_data.py           # Clearly marked sample recipe
+│   │   ├── lambdas/
+│   │   │   ├── api_handler.py       # API Lambda entry (Mangum)
+│   │   │   └── processor_handler.py # S3-triggered processor Lambda
+│   │   └── services/
+│   │       ├── pipeline.py          # End-to-end processing pipeline
+│   │       ├── video_processor.py   # ffprobe, frames, audio
+│   │       ├── gemini_service.py    # Gemini client + structured output
+│   │       ├── transcribe_service.py# Optional Amazon Transcribe step
+│   │       ├── cooking_assistant.py # Scaling, state machine, recovery
+│   │       ├── storage.py           # Local filesystem + S3 adapters
+│   │       ├── repository.py        # Local JSON + DynamoDB repositories
+│   │       └── prompts/             # Pass 1, Pass 2, ingredient, live prompts
+│   ├── tests/                       # 26 pytest tests
+│   ├── Dockerfile.lambda            # Processor container (FFmpeg included)
 │   ├── requirements.txt
-│   ├── requirements-lambda.txt
-│   ├── pyproject.toml
-│   └── Dockerfile.lambda                # Container image with static FFmpeg/FFprobe for Lambda
-├── frontend\
-│   ├── src\
-│   │   ├── App.tsx
-│   │   ├── types.ts
-│   │   ├── lib\                         # API client (XHR upload progress), scaling, formatting
-│   │   ├── components\                  # Navbar, Footer, ProvenanceBadge, StatusBadge, Lightbox
-│   │   └── pages\                       # Landing, Library, Upload, Processing, RecipeDetail, CookingAssistant
-│   ├── package.json
-│   └── vite.config.ts
-├── infra\
-│   ├── template.yaml                    # AWS SAM template (S3, DynamoDB, API Lambda, Processor Lambda)
-│   ├── deploy.ps1                       # Windows PowerShell SAM deploy script
-│   └── deploy.sh                        # Bash SAM deploy script
-├── .env.example
-├── .gitignore
-├── HACKATHON_DEMO.md
+│   └── requirements-lambda.txt
+├── frontend/
+│   └── src/
+│       ├── pages/                   # Landing, Upload, Processing, Library,
+│       │                            # RecipeDetail, CookingAssistant
+│       ├── components/              # Navbar, ProvenanceBadge, FrameLightbox, ...
+│       └── lib/                     # api.ts, scaling.ts, format.ts
+├── infra/
+│   ├── template.yaml                # AWS SAM template
+│   ├── deploy.ps1 / deploy.sh
+├── docs/
+│   ├── AWS_ARCHITECTURE.md
+│   └── images/                      # Screenshots for this README
+├── .env.example                     # Placeholders only, never real keys
 └── README.md
 ```
 
 ---
 
-## Prerequisites
+## 🚀 Getting Started (Local)
 
-- **Node.js** 18+ (verified on v24.18.0)
-- **Python** 3.11+ (verified on 3.14.6 via `uv`)
-- **FFmpeg & FFprobe** on `PATH` (verified on FFmpeg 9.1)
-- **Google Gemini API key** (for real video analysis and live camera checks)
-- **Optional for AWS deployment:** AWS CLI, AWS SAM CLI, Docker Desktop
+**Prerequisites:** Python 3.12, Node.js 18+, FFmpeg on your PATH, a [Gemini API key](https://aistudio.google.com/).
+
+```bash
+# 1. Clone
+git clone https://github.com/ShivanshuPrakash/Andaz_Se.git
+cd Andaz_Se
+
+# 2. Environment (never commit .env)
+cp .env.example .env            # then set GEMINI_API_KEY in .env
+
+# 3. Backend
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+
+# 4. Frontend (new terminal)
+cd frontend
+npm install
+npm run dev                     # http://localhost:5173
+```
+
+Run the tests:
+
+```bash
+cd backend && pytest tests -v
+```
+
+> **Note:** if `VITE_API_BASE_URL` is set in your shell, it overrides `frontend/.env`. For local mode use `http://localhost:8000`.
+
+## ☁️ Deploy to AWS
+
+**Prerequisites:** AWS CLI, AWS SAM CLI, Docker Desktop, configured credentials (`aws configure`, region `ap-south-1`).
+
+```bash
+sam build --template-file infra/template.yaml --use-container
+
+sam deploy --stack-name andaaz-se-dev --region ap-south-1 \
+  --capabilities CAPABILITY_IAM --resolve-s3 --resolve-image-repos \
+  --parameter-overrides "EnvironmentName=dev FrontendOrigin=http://localhost:5173 GeminiApiKey=YOUR_KEY"
+```
+
+Then copy the `ApiFunctionUrl` output into `frontend/.env`:
+
+```bash
+VITE_API_BASE_URL=https://YOUR-FUNCTION-URL.lambda-url.ap-south-1.on.aws
+```
+
+> For production, store the Gemini key in AWS Secrets Manager or SSM Parameter Store instead of a Lambda environment variable.
+
+### Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Gemini access (**secret**, never commit) |
+| `GEMINI_MODEL_EVIDENCE` / `_EXPLANATION` / `_LIVE_COOKING` | Model per stage |
+| `STORAGE_BACKEND` | `local` or `s3` |
+| `REPOSITORY_BACKEND` | `local` or `dynamodb` |
+| `AWS_S3_BUCKET`, `AWS_DYNAMODB_TABLE`, `AWS_REGION` | AWS resources |
+| `USE_TRANSCRIBE` | Enable the optional Transcribe step |
+| `VITE_API_BASE_URL` | Frontend → backend address |
 
 ---
 
-## Local Setup & Run Commands
+## ✅ Testing and Verification
 
-### 1. Configure environment variables
+- **26 backend tests passing** (schemas, scaling, cooking state machine, Gemini output validation, processor Lambda, video processing, Transcribe parsing with mocks).
+- **Frontend production build** passes.
+- **Verified on AWS:** a real cooking video uploaded to S3, processed by the container Lambda, and a recipe with real source frames stored in S3 and DynamoDB.
+- **Not verified:** Amazon Transcribe against real AWS (mocked only), long-video behavior, a physical webcam on many devices.
 
-Copy `.env.example` to `.env` at the project root and add your Gemini API key:
-
-```powershell
-Copy-Item .env.example .env
-# Edit .env and set GEMINI_API_KEY=your_real_key
-```
-
-> Never commit `.env` or put `GEMINI_API_KEY` inside `frontend/` or any `VITE_*` variable.
-
-### 2. Backend (FastAPI)
-
-The virtual environment has already been created at `backend/.venv`. To recreate or run from scratch:
-
-```powershell
-cd d:\Andaz_Sa\backend
-uv venv --python 3.14 .venv
-uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
-```
-
-Start the backend server:
-
-```powershell
-cd d:\Andaz_Sa\backend
-.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
-```
-
-- Health check: `http://localhost:8000/api/health`
-- Interactive OpenAPI docs: `http://localhost:8000/docs`
-
-### 3. Frontend (React + Vite)
-
-```powershell
-cd d:\Andaz_Sa\frontend
-npm.cmd install
-npm.cmd run dev
-```
-
-Open `http://localhost:5173`. Vite proxies `/api` requests automatically to `http://127.0.0.1:8000` in development.
-
-*(If you run against a deployed AWS Lambda Function URL, create `frontend/.env` with `VITE_API_BASE_URL=https://<your-function-url>` before building.)*
+<!-- TODO: add your real measured results here, for example:
+- Processing time for the demo video: ___ seconds
+- Frames extracted: ___
+- Ingredients found: ___ (manually checked: ___ correct)
+-->
 
 ---
 
-## API Endpoints
+## ⚠️ Honest Limitations
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/health` | Runtime backend mode, FFmpeg availability, Gemini config status, models |
-| `POST` | `/api/upload/presign` | Validate type/size and issue presigned S3 PUT URL (or local PUT URL) |
-| `PUT` | `/api/upload/local/{key}` | Local-mode video upload receiver (disabled in AWS S3 mode) |
-| `GET` | `/api/media/{key}` | Local-mode private media server (disabled in AWS S3 mode) |
-| `POST` | `/api/recipes` | Validate upload object key and create recipe processing job |
-| `GET` | `/api/recipes` | List all recipes with short-lived cover frame URLs |
-| `GET` | `/api/recipes/{recipe_id}` | Full recipe JSON with short-lived frame URLs |
-| `GET` | `/api/recipes/{recipe_id}/status` | Lightweight processing status for polling |
-| `POST` | `/api/recipes/{recipe_id}/retry` | Safe retry for failed jobs (resets status & re-runs pipeline) |
-| `DELETE` | `/api/recipes/{recipe_id}` | Remove a recipe record |
-| `POST` | `/api/cooking/check` | Analyze a captured camera snapshot against the current step |
-| `POST` | `/api/cooking/feedback` | Contextual recovery advice (Gemini or rule-based fallback) |
+- Upload only; video links (YouTube) are not supported yet.
+- The camera assistant checks **snapshots every 20 seconds**; it is not continuous video.
+- Quantity estimates are rough ranges when the spoon or bowl is visible; otherwise the app says "not measurable".
+- The public API Function URL has no authentication (hackathon scope).
+- Hindi voice uses external translation/TTS endpoints.
+
+## 🗺️ Roadmap
+
+Amazon Transcribe in the live pipeline · Strands Agents for ingredient-action reasoning · spoon-and-heap quantity measurement · "is this amount reasonable for N servings" checks · AI-generated reference images (clearly labeled) · video link input · continuous live guidance · authentication and accounts.
 
 ---
 
-## Running Tests
+## 🤖 AI Tools, Credits and Licenses
 
-### Backend tests
+- **AI in the product:** Google Gemini API.
+- **AI coding tools used to build this project:** Google Antigravity, GitHub Copilot and Claude.
+- **Open source:** FastAPI, React, Vite, Tailwind CSS, Pydantic, FFmpeg, boto3, Mangum, lucide-react.
+- **Images:** stock culinary photos on the landing, upload, library and recipe-hero surfaces come from external stock sources; fonts are from Google Fonts.
 
-```powershell
-& "d:\Andaz_Sa\backend\.venv\Scripts\pytest.exe" "d:\Andaz_Sa\backend\tests" -v
-```
+## 👤 Author
 
-**Verified test results (local):**
-- `20 passed in 4.18s` (0 warnings)
-  - API upload validation, presign rejection of invalid types/sizes, traversal key rejection, lifecycle & retry (`test_api.py`)
-  - Cooking state machine: single positive check never auto-advances, 2 reliable checks require user confirmation, unclear camera resets counter, overcooked alerts, rule-based recovery matching (`test_cooking_state_machine.py`)
-  - Gemini JSON extraction (markdown fence stripping), Pydantic validation, malformed JSON handling (`test_gemini_validation.py`)
-  - S3-triggered Lambda event parsing, duplicate event idempotency, wrong-bucket protection (`test_processor_lambda.py`)
-  - Deterministic serving scaling (numeric only, qualitative preserved, unknown servings) and Pass 1/Pass 2 provenance isolation (`test_schemas_and_scaling.py`)
-  - Real FFmpeg probe & frame extraction on a synthetic MP4 clip (`test_video_processor.py`)
-
-### Frontend production build
-
-```powershell
-npm.cmd --prefix "d:\Andaz_Sa\frontend" run build
-```
-
-**Verified build result (local):**
-- `tsc -b && vite build` succeeded with 0 errors (`dist/assets/index-A0tynmyG.js`, `dist/assets/index-BY_tjXVb.css`, `1596 modules transformed`).
-
----
-
-## AWS Deployment (SAM + Container Image Lambda)
-
-The AWS infrastructure template is defined in `infra/template.yaml` and includes:
-- Private **Amazon S3** bucket (`uploads/`, `frames/`, `recipes/`), AES-256 encryption, Block Public Access, CORS for your frontend origin, 14-day lifecycle expiration on raw `uploads/`.
-- **Amazon DynamoDB** table (`PAY_PER_REQUEST`, partition key `recipe_id`).
-- **HTTP API Lambda** (`app.lambdas.api_handler.handler`) with a **Lambda Function URL**.
-- **Video Processor Lambda** (`app.lambdas.processor_handler.handler`) packaged as a **Docker container image** (`backend/Dockerfile.lambda`) bundling static FFmpeg & FFprobe, triggered automatically by S3 `ObjectCreated` events under `uploads/`.
-
-### Manual steps required to deploy to AWS
-
-> **Note:** AWS CLI, SAM CLI, and Docker are not installed in this local workspace, so AWS deployment was **not executed or verified** here. Follow these steps from a machine with those tools and your AWS credentials configured:
-
-1. **Install prerequisites:** AWS CLI v2, AWS SAM CLI, and Docker Desktop.
-2. **Configure credentials:** Run `aws configure` (use an IAM user/role with permissions for S3, DynamoDB, Lambda, ECR, IAM, and CloudFormation).
-3. **Review billing/free-tier eligibility:** This stack uses `PAY_PER_REQUEST` DynamoDB, Lambda on demand, and S3 standard storage. Review your AWS account's free-tier allowance before deploying.
-4. **Deploy via PowerShell:**
-   ```powershell
-   .\infra\deploy.ps1 -EnvironmentName dev -Region ap-south-1 -FrontendOrigin "http://localhost:5173" -GeminiApiKey "YOUR_GEMINI_API_KEY"
-   ```
-   *(Or on macOS/Linux: `GEMINI_API_KEY=... ./infra/deploy.sh dev ap-south-1 http://localhost:5173`)*
-5. **Connect frontend:** Copy the `ApiFunctionUrl` stack output into `frontend/.env` as `VITE_API_BASE_URL` (no trailing slash), then rebuild/deploy the frontend (e.g., S3/CloudFront, Amplify, Netlify, or Vercel).
-6. **Production hardening recommendation:** Move `GEMINI_API_KEY` from Lambda env parameter to AWS SSM Parameter Store (`SecureString`) or Secrets Manager, and add authentication/API throttling before opening publicly.
-
----
-
-## Security & Reliability Checklist
-
-- Private S3 bucket (`BlockPublicAcls`, `RestrictPublicBuckets`, etc.); no public video access.
-- Short-lived presigned PUT (15 min) and GET (1 hr) URLs.
-- Strict file extension, MIME type, and max size validation on both client and server.
-- Object key validation prevents path traversal and mismatched `recipe_id` references.
-- CORS restricted to configured `CORS_ORIGINS`.
-- Per-IP sliding-window rate limiting on upload and AI routes (`RATE_LIMIT_PER_MINUTE`).
-- Idempotent S3 event claiming in DynamoDB prevents duplicate Lambda processing.
-- API keys and signed URLs are never logged or sent to the frontend.
-- Live camera permission requested only on explicit user click; sends single compressed JPEG frames, never continuous video streams.
-
----
-
-## What Requires Manual Action Before Demo
-
-1. Add your real **`GEMINI_API_KEY`** to `.env` (copy from `.env.example`) to run live video analysis and live camera visual checks.
-2. *(Optional for AWS mode)* Install AWS CLI / SAM CLI / Docker and deploy `infra/template.yaml` using `infra/deploy.ps1` or `infra/deploy.sh`.
-3. Update `FrontendOrigin` / `CORS_ORIGINS` if hosting the frontend on a domain other than `http://localhost:5173`.
+**`YOUR NAME`** · [GitHub](https://github.com/ShivanshuPrakash) · Built for WeMakeDevs × AWS Winter Hacks, December 2026.

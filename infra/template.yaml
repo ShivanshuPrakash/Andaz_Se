@@ -101,11 +101,11 @@ Resources:
           PROCESSOR_LAMBDA_NAME: !Sub "andaaz-se-processor-${EnvironmentName}"
       FunctionUrlConfig:
         AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - !Ref FrontendOrigin
-          AllowMethods: [GET, POST, PUT, DELETE]
-          AllowHeaders: [Content-Type, Authorization, X-Requested-With]
+        # Cors:
+        #   AllowOrigins:
+        #     - !Ref FrontendOrigin
+        #   AllowMethods: [GET, POST, PUT, DELETE]
+        #   AllowHeaders: [Content-Type, Authorization, X-Requested-With]
       Policies:
         - S3CrudPolicy:
             BucketName: !Sub "andaaz-se-media-${EnvironmentName}-${AWS::AccountId}"
