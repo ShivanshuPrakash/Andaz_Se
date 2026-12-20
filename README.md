@@ -406,13 +406,13 @@ VITE_API_BASE_URL=https://YOUR-FUNCTION-URL.lambda-url.ap-south-1.on.aws
 
 ---
 
-## ⚠️ Honest Limitations
+<!-- ## ⚠️ Honest Limitations
 
 - Upload only; video links (YouTube) are not supported yet.
 - The camera assistant checks **snapshots every 20 seconds**; it is not continuous video.
 - Quantity estimates are rough ranges when the spoon or bowl is visible; otherwise the app says "not measurable".
 - The public API Function URL has no authentication (hackathon scope).
-- Hindi voice uses external translation/TTS endpoints.
+- Hindi voice uses external translation/TTS endpoints. -->
 
 ## 🗺️ Roadmap
 
