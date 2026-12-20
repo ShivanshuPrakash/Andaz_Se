@@ -56,11 +56,9 @@ Steps link to **real timestamps and real extracted frames**, so a beginner can s
 | Live Cooking Assistant: camera snapshot, stage feedback, safety note | ✅ Implemented, snapshot-based |
 | English browser voice and Hindi server voice | ✅ Implemented |
 | Amazon Transcribe for timestamped transcripts | 🟡 Integrated and unit-tested, **disabled in the deployed run** (account access) |
-| Video link (YouTube) input | 🔜 Roadmap |
-| Continuous live video guidance | 🔜 Roadmap (today: a snapshot every 20 seconds) |
-| Spoon-and-heap quantity measurement | 🔜 Roadmap |
-| AI-generated reference images | 🔜 Roadmap |
-| Authentication and user accounts | 🔜 Roadmap |
+| Continuous live video guidance | snapshot every 20 seconds |
+| Spoon-and-heap quantity measurement | As said in video and if not clear Ai will estimate it form video |
+| generated reference images in recipie  | ✅ Implemented |
 
 ---
 
