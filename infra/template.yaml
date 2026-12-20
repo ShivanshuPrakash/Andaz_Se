@@ -1,0 +1,168 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Andaaz Se — Serverless stack (S3 private media bucket, DynamoDB recipe metadata table,
+  FastAPI HTTP API Lambda with Function URL, and S3-triggered FFmpeg + Gemini Video Processor Lambda).
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+  FrontendOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Allowed CORS origin for the frontend application.
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+    Description: Google Gemini API key (stored as Lambda environment variable; use SSM/Secrets Manager in production).
+  GeminiModelEvidence:
+    Type: String
+    Default: gemini-3.5-flash-lite
+  GeminiModelExplanation:
+    Type: String
+    Default: gemini-3.5-flash-lite
+  GeminiModelLiveCooking:
+    Type: String
+    Default: gemini-3.5-flash-lite
+
+Globals:
+  Function:
+    Environment:
+      Variables:
+        APP_ENV: aws
+        STORAGE_BACKEND: s3
+        REPOSITORY_BACKEND: dynamodb
+        AWS_S3_BUCKET: !Sub "andaaz-se-media-${EnvironmentName}-${AWS::AccountId}"
+        AWS_S3_UPLOAD_PREFIX: uploads/
+        AWS_S3_FRAMES_PREFIX: frames/
+        AWS_S3_RECIPES_PREFIX: recipes/
+        AWS_DYNAMODB_TABLE: !Ref RecipesTable
+        CORS_ORIGINS: !Ref FrontendOrigin
+        GEMINI_API_KEY: !Ref GeminiApiKey
+        GEMINI_MODEL_EVIDENCE: !Ref GeminiModelEvidence
+        GEMINI_MODEL_EXPLANATION: !Ref GeminiModelExplanation
+        GEMINI_MODEL_LIVE_COOKING: !Ref GeminiModelLiveCooking
+        ENABLE_SAMPLE_RECIPE: "true"
+
+Resources:
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "andaaz-se-media-${EnvironmentName}-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Ref FrontendOrigin
+            AllowedMethods: [PUT, GET, HEAD]
+            AllowedHeaders: ["*"]
+            ExposedHeaders: [ETag]
+            MaxAge: 3000
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireRawUploadsAfter14Days
+            Prefix: uploads/
+            Status: Enabled
+            ExpirationInDays: 14
+
+  RecipesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "andaaz-se-recipes-${EnvironmentName}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: recipe_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: recipe_id
+          KeyType: HASH
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "andaaz-se-api-${EnvironmentName}"
+      CodeUri: ../backend/
+      Handler: app.lambdas.api_handler.handler
+      Runtime: python3.12
+      MemorySize: 512
+      Timeout: 60
+      Environment:
+        Variables:
+          PROCESSOR_LAMBDA_NAME: !Sub "andaaz-se-processor-${EnvironmentName}"
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowOrigins:
+            - !Ref FrontendOrigin
+          AllowMethods: [GET, POST, PUT, DELETE]
+          AllowHeaders: [Content-Type, Authorization, X-Requested-With]
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Sub "andaaz-se-media-${EnvironmentName}-${AWS::AccountId}"
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RecipesTable
+        - LambdaInvokePolicy:
+            FunctionName: !Sub "andaaz-se-processor-${EnvironmentName}"
+
+  VideoProcessorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "andaaz-se-processor-${EnvironmentName}"
+      PackageType: Image
+      MemorySize: 1536
+      Timeout: 900
+      EphemeralStorage:
+        Size: 1024
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Sub "andaaz-se-media-${EnvironmentName}-${AWS::AccountId}"
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RecipesTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - transcribe:StartTranscriptionJob
+                - transcribe:GetTranscriptionJob
+              Resource: "*"
+      Environment:
+        Variables:
+          USE_TRANSCRIBE: "true"
+      Events:
+        VideoUploadedEvent:
+          Type: S3
+          Properties:
+            Bucket: !Ref MediaBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: uploads/
+    Metadata:
+      Dockerfile: Dockerfile.lambda
+      DockerContext: ../backend
+      DockerTag: latest
+
+Outputs:
+  ApiFunctionUrl:
+    Description: Lambda Function URL for the Andaaz Se FastAPI backend (set as VITE_API_BASE_URL).
+    Value: !GetAtt ApiFunctionUrl.FunctionUrl
+  MediaBucketName:
+    Description: Private S3 bucket for uploads/, frames/, and recipes/.
+    Value: !Ref MediaBucket
+  RecipesTableName:
+    Description: DynamoDB table storing recipe metadata and processing status.
+    Value: !Ref RecipesTable
+  VideoProcessorFunctionName:
+    Description: S3-triggered FFmpeg + Gemini video processing Lambda.
+    Value: !Ref VideoProcessorFunction

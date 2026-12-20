@@ -1,0 +1,10 @@
+[project]
+name = "andaaz-se-backend"
+version = "0.1.0"
+description = "Andaaz Se backend API, Gemini pipeline, FFmpeg processor, and AWS Lambda handlers"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"

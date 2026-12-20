@@ -1,0 +1,43 @@
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Local development storage & data
+backend/data/
+data/
+tmp/
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.avi
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+node_modules/
+.vite/
+
+# AWS / SAM
+.aws-sam/
+samconfig.toml
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
