@@ -423,10 +423,10 @@ Amazon Transcribe in the live pipeline · Strands Agents for ingredient-action r
 ## 🤖 AI Tools, Credits and Licenses
 
 - **AI in the product:** Google Gemini API.
-- **AI coding tools used to build this project:** Google Antigravity, GitHub Copilot and Claude.
+- **AI coding tools used to build this project:** GitHub Copilot and Claude.
 - **Open source:** FastAPI, React, Vite, Tailwind CSS, Pydantic, FFmpeg, boto3, Mangum, lucide-react.
 - **Images:** stock culinary photos on the landing, upload, library and recipe-hero surfaces come from external stock sources; fonts are from Google Fonts.
 
 ## 👤 Author
 
-**`YOUR NAME`** · [GitHub](https://github.com/ShivanshuPrakash) · Built for WeMakeDevs × AWS Winter Hacks, December 2026.
+**`SHIVANSHU PRAKASH`** · [GitHub](https://github.com/ShivanshuPrakash) · Built for WeMakeDevs × AWS Winter Hacks, December 2026.
