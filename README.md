@@ -11,7 +11,7 @@
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20on%20Lambda-green)](#-tech-stack)
 [![AI](https://img.shields.io/badge/AI-Google%20Gemini-purple)](#-how-the-ai-pipeline-works)
 
-**🎥 Demo video:** `PASTE_YOUR_YOUTUBE_LINK_HERE`
+**🎥 Demo video:** `https://youtu.be/Oq7mHn57tag`
 
 </div>
 

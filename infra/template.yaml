@@ -63,7 +63,8 @@ Resources:
       CorsConfiguration:
         CorsRules:
           - AllowedOrigins:
-              - !Ref FrontendOrigin
+                       - "https://andaz-se-ten.vercel.app"
+                       - "http://localhost:5173"
             AllowedMethods: [PUT, GET, HEAD]
             AllowedHeaders: ["*"]
             ExposedHeaders: [ETag]
